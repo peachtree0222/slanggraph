@@ -81,6 +81,9 @@ uv run --project libs/prebuilt python workspace/09_fail_open_quickstart.py
 
 # Tests
 uv run --project libs/prebuilt pytest workspace/policy_inference/tests
+
+# Further measurements; the header of each script says what it measures
+uv run --project libs/prebuilt python workspace/policy_inference/measurements/measure_heldout.py
 ```
 
 `--artifacts` writes, per tool: `manifest.slp`, `manifest_body.slp`,
@@ -536,6 +539,7 @@ What the cases show:
 | `session.py` | `session_security`: several inferred tools behind one graph |
 | `report.py`, `cli.py` | text, JSON, artifacts, evaluation table, snapshot comparison |
 | `demo/` | tool cases, environments, secured-graph harness, flow scenarios, fallback tools, sandbox cases |
+| `measurements/` | measurement scripts: held-out calls, baseline rules, contribution of each mechanism, efficiency, latency, memory, sandbox cost |
 
 ## Relation to prior work
 
