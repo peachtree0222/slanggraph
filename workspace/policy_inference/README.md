@@ -58,6 +58,24 @@ to 5 fail the same way), and it decodes Cedar's output with the locale
 encoding. Inference alone runs on 3.14 too. Verified on 3.10, 3.11, 3.12, and
 3.13.
 
+A fresh copy of the repository, cloned or downloaded as an archive, needs
+nothing else from the machine it was written on:
+
+- [uv](https://docs.astral.sh/uv/) creates the environment. The commands
+  below are run from the repository root.
+- The Cedar CLI is the `cedar` program of the `cedar-policy-cli` crate:
+  `cargo install cedar-policy-cli`, or a prebuilt binary placed on `PATH`.
+  The binaries are on the
+  [Cedar releases page](https://github.com/cedar-policy/cedar/releases),
+  under the releases named `cedar-policy-cli-v…`; this project was measured
+  with 4.15.0. Without it the tests that enforce a policy are skipped and the
+  example scripts stop with a message. Inference alone
+  (`07_policy_inference_evaluation.py`) runs without it.
+- The kernel sandbox (example 10) needs Linux with Landlock ABI 4 or later,
+  which is kernel 6.7 or newer. Elsewhere its tests are skipped, and the
+  example and the two measurement scripts that use it (`measure_sandbox.py`,
+  `measure_contribution.py`) stop and say so. Everything else runs.
+
 ```bash
 cd libs/prebuilt && uv sync --python 3.12 && cd ../..
 
