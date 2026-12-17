@@ -340,7 +340,7 @@ within a few milliseconds).
 | --- | --- | --- |
 | Experiments (runs) | 263 | 263 |
 | Tool executions | 263 | 186 (77 answered from an identical earlier run) |
-| Directory environments rebuilt from their specification | 356 times | 6 times (once each), then 356 in-place repairs |
+| Directory environments rebuilt from their specification | 362 times | 6 times (once each), then 316 in-place repairs |
 | Inference time, all seven tools | about 310 ms | about 100 ms |
 | `lookup_account` alone (SQLite) | about 170 ms | about 11 ms |
 | Evidence | | identical for every tool |
