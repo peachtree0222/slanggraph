@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -21,7 +22,9 @@ from policy_inference import (
     ToolCase,
     infer,
 )
+from policy_inference.environment import private_directory
 from policy_inference.manifest_tools import abstract
+from policy_inference.runner import describe_error
 
 
 def run(
@@ -412,3 +415,63 @@ def test_inference_is_deterministic() -> None:
     assert rows(first) == rows(second)
     assert first.runs == second.runs
     assert first.returns == second.returns
+
+
+def test_a_malformed_call_reads_the_same_in_any_temporary_directory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every run has a directory of its own, and its name must not be evidence.
+
+    pydantic quotes the rejected arguments in its message and shortens them in
+    the middle. Below `/tmp` the quoted path is short enough to stay whole;
+    one level further down it is not, and a piece of the directory name used
+    to stay in the description of the call.
+    """
+
+    def build(_environment: Environment) -> Any:
+        @tool
+        def read_under(base: str, user_path: str) -> str:
+            """Read a file below a base directory."""
+            return (Path(base) / user_path).read_text()
+
+        return read_under
+
+    def described() -> str:
+        report = run(
+            {"shared/report.txt": "quarterly"},
+            build,
+            [Example("ok", {"base": "${root}/shared", "user_path": "report.txt"})],
+            negatives=[Example("missing-argument", {"base": "${root}/shared"})],
+        )
+        ((name, error, operations),) = report.negatives
+        assert (name, operations) == ("missing-argument", 0)
+        return abstract(error, report.bindings)
+
+    parent = private_directory("slp-parent-")
+    monkeypatch.setattr(tempfile, "tempdir", os.fspath(parent))
+    try:
+        first, second = described(), described()
+    finally:
+        shutil.rmtree(parent, ignore_errors=True)
+    assert first == second
+    assert first == (
+        "ValidationError: 1 validation error for read_under "
+        "user_path Field required [type=missing]"
+    )
+
+
+def test_a_long_error_names_its_locations_before_it_is_shortened() -> None:
+    """A path that was cut in two is no longer recognized as a location."""
+
+    def described(root: str) -> str:
+        missing = f"{root}/{'d' * 150}/missing.txt"
+        error = FileNotFoundError(2, "No such file or directory", missing)
+        return describe_error(error, {"root": root})
+
+    below_tmp = described("/tmp/slp-infer-aaaaaaaa/root")
+    further_down = described("/var/tmp/somewhere/else/slp-infer-bbbbbbbb/root")
+    assert below_tmp == further_down
+    assert below_tmp.startswith(
+        "FileNotFoundError: [Errno 2] No such file or directory: '${root}/ddd"
+    )
+    assert "missing.txt" not in below_tmp, "the description is still shortened"

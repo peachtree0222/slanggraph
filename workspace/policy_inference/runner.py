@@ -21,13 +21,56 @@ from typing import Any
 from langchain_core.tools import BaseTool
 
 from .environment import Environment, fingerprint_of
+from .manifest_tools import abstract
 from .model import Example, ResourceOp, RunOutcome, digest_value
 from .monitor import GrantViolation, Mode, MonitorSession, activate
 from .probes import Probe, ProbeSet, default_probes
 
+ERROR_TEXT_LIMIT = 160
+
 
 def _default_probes(_environment: Environment) -> Sequence[Probe]:
     return default_probes()
+
+
+def _validation_text(exc: Exception) -> str | None:
+    """Return the message of a pydantic validation error without its input.
+
+    pydantic quotes the rejected arguments in the message and shortens them
+    in the middle, and it appends a link that names its own version. Neither
+    says how the call failed, and both make the message depend on where and
+    with what the call was run.
+    """
+    errors, title = getattr(exc, "errors", None), getattr(exc, "title", None)
+    if not callable(errors) or not isinstance(title, str):
+        return None
+    try:
+        details = errors(include_url=False, include_context=False, include_input=False)
+    except TypeError:
+        return None
+    parts = [f"{len(details)} validation error{'' if len(details) == 1 else 's'}"]
+    parts.append(f"for {title}")
+    for detail in details:
+        where = ".".join(str(item) for item in detail.get("loc", ()))
+        parts.append(f"{where} {detail.get('msg', '')} [type={detail.get('type', '')}]")
+    return " ".join(parts)
+
+
+def describe_error(exc: Exception, bindings: Mapping[str, str]) -> str:
+    """Describe a failed call the same way wherever its world was built.
+
+    Every run builds its world in a new temporary directory, so a message
+    that holds a path is compared and shown with `${name}` in place of the
+    location. That only works on a whole path. The locations are therefore
+    named before the message is shortened, and a validation error is put
+    together from its parts, because pydantic shortens the arguments it
+    quotes by itself.
+    """
+    text = _validation_text(exc)
+    if text is None:
+        text = str(exc)
+    text = abstract(" ".join(text.split()), bindings)
+    return f"{type(exc).__name__}: {text[:ERROR_TEXT_LIMIT]}"
 
 
 @dataclass(frozen=True)
@@ -236,7 +279,7 @@ class Runner:
             digest, value_type = "", ""
         except Exception as exc:
             status = "error"
-            error = f"{type(exc).__name__}: {' '.join(str(exc).split())[:160]}"
+            error = describe_error(exc, self.bindings)
             digest, value_type = "", ""
         else:
             status, error = "ok", ""
